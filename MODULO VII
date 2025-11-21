@@ -1,0 +1,191 @@
+MODULO VII: Controlador de dominio y compartir archivos
+
+==============================================================================================================================================
+
+Práctica 1: Montar una carpeta compartida entre 2 linux usando NFS
+
+==============================================================================================================================================
+
+EN EL SERVIDOR:
+sudo apt install nfs-kernel-server -y (para instalar el nfs versión servidor en nuestro sistema)
+sudo mkdir /mnt/prueba (para crear el directorio prueba , dentro del directorio mnt)
+cd /mnt/prueba (para entrar al directorio prueba)
+sudo touch Hola{1..100}.txt (para crear 100 archivos llamado hola)
+sudo chown nobody:nogroup /mnt/prueba (asignamos los permisos para que la carpeta pueda ser accesible por otros grupo y usuarios)
+sudo chmod 755 /mnt/prueba (para agregarle los permisos la carpeta)
+sudo nano /etc/exports (para entrar al archivo de configuración de los exports)
+
+
+configuramos lo siguiente:
+/mnt/prueba ip_del_cliente(rw,sync,no_subtree_check) ahora salimos con ctrl o , enter ctrl x
+Sudo exportfs -a (para aplicar los cambios de la configuración anterior)
+Sudo systemctl restart nfs-kernel-server (para reiniciar el servicio de nfs servidor)
+EN EL CLIENTE:
+Sudo apt insntall nfs-common -y (para instalar nfs versión cliente en el sistema)
+Sudo mkdir /var/prueba (creamos este directorio donde recibiremos los archivos compartidos)
+Sudo nano /etc/fstab (para entrar al archivo de configuración de ftsab)
+Configuramos lo siguiente:
+Ip_del_servidor:/mnt/prueba /var/prueba nfs defaults 0 0 (esto hace que el montaje sea con una sincronización permanente) ahora salimos con ctrl o , enter ctrl x
+Sudo mount ip_del_servidor:/mnt/prueba (para montar el directorio desde el servidor hacia nuestro cliente)
+Cd /var/prueba (para dirigirnos a la carpeta que recibirá los archivos sincronizado)
+Ls (para comprobar si están todos los archivos)
+PRUEBA PARA CONFIRMAR SI SIRVE
+EN EL CLIENTE:
+Sudo reboot (para reiniciar el cliente)
+EN EL SERVIDOR:
+Cd /mnt/prueba (para ir al directorio en caso de ser necesario)
+Sudo nano PRUEBA.txt (aquí escribimos cualquier cosa)
+Ls para comprobar que sea creo el nuevo archivo de nano
+EN EL CLIENTE:
+cd /var/prueba (para entrar al directorio que recibirá los archivos compartidos)
+ls (para confirmar que se haya compartido el nuevo archivo automáticamente)
+cat PRUEBA.txt (para confirmar que el archivo txt sea igual que el que se creo en el servidor)
+
+
+
+
+==============================================================================================================================================
+
+Práctica 2: Montar una carpeta compartida en Windows desde linux usando Samba
+
+==============================================================================================================================================
+EN UBUNTU 
+Sudo apt install samba -y (para instalar samba en nuestro servidor)
+Sudo systemctl enable smbd (para habilitar el servicio)
+Sudo systemctl start smbd (para iniciar el servicio)
+Sudo mkdir -p /srv/samba/share (creamos el directorio share dentro del directorio base de samba)
+Sudo useradd -M -d /srv/samba/share -s /usr/sbin/nologin -G sambashare sambauser (para crear el grupo sambashare y el usuario sambauser)
+Sudo smbpasswd -a sambauser (para asignarle contrase;a al usuario sambauser)
+Sudo chown -R root:sambashare /srv/samba/share (para cambiar el propietario del archivo)
+Sudo chmod 2777 /srv/samba/share (para darle los permisos)
+Sudo nano /etc/samba/smb.conf (para entrar al archivo de configuración de samba)
+Configuramos lo siguiente:
+Bajamos al final y escribimos lo siguiente
+[share]
+     Path = /srv/samba/share
+     Valid users = @sambashare
+     Guest ok = no
+     Writetable = yes
+Ctrl o , enter y ctrl x
+Sudo systemctl restart smbd (reiniciamos el samba)
+Cd /srv/samb/share (entramos al directorio share)
+Sudo touch prueba{1..50}.txt (creamos 50 archivos)
+Sudo systemctl restart smbd (reiniciamos nuevamente)
+EN EL WINDOWS:
+Abrimos el explorador de archivos
+Click derecho en “Este Equipo” y clickeamos conectar a unidad de red (cualquiera)
+En el apartado carpeta escribimos lo siguiente:
+\\ip_del_servidor_ubuntu\share
+En el apartado credenciales de red escribimos lo siguiente:
+Sambauser
+La contraseña que configuramos anteriormente
+AHORA DEBERIAMOS PODER VER TODOS LOS ARCHIVOS QUE TENEMOS EN NUESTRA CARPETA DEL SERVIDOR UBUNTU
+
+
+
+
+==============================================================================================================================================
+
+Práctica 3: Crear un controlador de dominio en samba y agregar una pc de windows al dominio
+
+==============================================================================================================================================
+Hostnamectl set-hostname so3.inet
+Sudo nano /etc/hosts (para entrar al archivo de configuracion de los hosts)
+Ifconfig (para ver la dirección ip del servidor)
+Configuramos lo siguiente:
+Ip_del_servidor SO3-DOM    so3.inet
+Ctrl o , enter y ctrl x para salir
+Ping so3.inet (para comprobar que haya conectividad)
+Sudo systemctl disable –now systemd-resolved (para desactivar el servicio de resolución de DNS)
+Sudo unlink /etc/resolv.conf (para eliminar el link de esta ruta)
+Sudo nano /etc/resolv.conf (para crear un nuevo archivo)
+Configuramos lo siguiente:
+#Samba server IP address
+Nameserver ip_del_servidor
+#Failback resolver Quad9
+Nameserver 9.9.9.9
+#Dominio principal de Samba
+Search so3.inet
+Ctrl o , enter ctrl x
+Sudo chattr +i /etc/resolv.conf (para evitar que algún servicio modifique nuestra conf)
+INSTALACION SAMBA
+sudo apt update -y
+sudo apt-get install -y acl attr samba samba-dsdb-modules samba-vfs-modules smbclient winbind libpam-winbind libnss-winbind libpam-krb5 krb5-config krb5-user chrony net-tools (para instalar samba y todas sus dependencias)
+ se mostrara un promp donde llenaremos lo que aparezca en este orden :
+-SO3.inet
+-so3.inet
+-so3.inet
+sudo nano /etc/krb5.conf (para entrar al archivo de configuración de kerbero)
+configuramos lo siguiente:
+kdc= servidor.so3.inet
+admin_server= servidor.so3.inet
+ctrl o , enter y ctrl x para salir
+sudo systemctl disable --now smbd nmbd winbind (para desactivar estos servicios que pueden irrumpir el funcionamiento de samba)
+sudo systemctl unmask samba-ad-dc (para desenmascara el samba)
+sudo systemctl enable samba-ad-dc (para habilitar el servicio de samba)
+sudo mv /etc/samba/smb.conf /etc/samba/smb.conf.copia (hacer una copia a la configuración de samba en caso de tener q retomarla desde este punto)
+configuracion
+samba-tool domain provision --use-rfc2307 –interactive (para entrar a una cli de configuración de samba) aquí pondremos lo siguiente:
+-Realm: SO3.inet
+-Domain SO3-DOM
+-enter
+-enter
+-dns forwarder: 9.9.9.9
+-clave del admin (Teletubies123)
+ESPERAMOS QUE TERMINE EL PROCESO
+sudo mv /etc/krb5.conf /etc/krb5.conf.original (renombramos la configuración de kerberos para saber cual es el archivo original)
+sudo cp /var/lib/samba/private/krb5.conf /etc/krb5.conf (hacemos una copia de la configuración generada en samba.tool)
+sudo systemctl start samba-ad-dc (para iniciar el servicio de samba)
+sudo systemctl status samba-ad-dc (para ver el estado del servicio de samba)
+sudo chown root:_chrony /var/lib/samba/ntp_signd/ (para asignar al grupo root como los dueños de esa ruta)
+sudo chmod 750 /var/lib/samba/ntp_signd/ (para asignarle los pemisos a la ruta de chrony)
+
+sudo nano /etc/chrony/chrony.conf (para entrar a la configuración del chrony)
+bajamos abajo del todo y escribimos lo siguiente (no es necesario escribir lo que incia en #)
+# bind el servicio de chrony a la dirección IP del Samba AD.
+bindcmdaddress ip del servidor
+# Permite a los clientes de la red conectar al Chrony NTP server en este caso:
+allow rango de ip del servidor /24
+# Especifica el directorio del ntpsigndsocket para el Samba AD.
+ntpsigndsocket /var/lib/samba/ntp_signd
+ctrl o , enter ctrl x para salir
+sudo systemctl restart chronyd (para reiniciar el servicio de chrony)
+sudo systemctl status chronyd (para ver el estado del servicio de chrony)
+host -t A so3.inet (Para verificar si el domino esta correcto, nos debería dar nuestra ip)
+host -t SRV _kerberos._udp.so3.inet (Para comprobar el registro srv de kerbero)
+host -t SRV _ldap._tcp.so3.inet (Comprobar el registro srv para ldap)
+kinit administrator@SO3.INET (para iniciar sección , contraseña : Teletubies123)
+klist (para ver la lista de acceso)
+CREAR USUARIO
+sudo samba-tool user create Jose (para crear al usuario Jose en nuestro dominio)
+contraseña: J0s3M1gu3l1457-
+sudo samba-tool user list (para ver la lista de usuarios)
+
+ABRIMOR WINDOWS 10
+cambiar configuracion de red (click derecho en la red)
+cambiar opciones de adaptador (change adaptert options)
+ethernet X (el numero que salga)
+click derecho propiedades
+protocolo de intertnet V4 
+clickeamos la opción de usar las siguientes direcciones de servidor dns
+dns preferido ip_del_servidor
+alternativo dns 9.9.9.9
+SALIMOS DE LA CONFIGURACION DE RED
+en powershell como admin
+Get-DnsClientServerAddress (Para comprobar los dns mediante powershell)
+ping so3.inet (para realizar un ping a nuestro dominio)
+Add-Computer -DomainName "so3.inet" -Restart (para añadir esta computadora al controlador de dominio so3.inet)
+AQUÍ PIDE LAS CREDENCIALES :
+USER: Administrator o administrator
+PASS: Teletubies123 
+(SI SE REINICIA ES QUE FUNCIONO DE MANERA CORRECTA)
+Cuando se reinicie el equipo , a la hora de loguearnos nos saldrá ¨Otro Usuario¨ en la esquina inferior izquierda , aquí nos logueamos con las credenciales del usuario que creamos en samba
+AQUÍ PIDE LAS CREDENCIALES :
+USER: Jose
+PASS: J0s3M1gu3l1457-
+SI SE LOGUEA , LA PRACTICA HA SIDO REALIZADA DE MANERA EXITOSA 
+
+
+
+Jose Miguel Garcia Baez
+2025-0755
